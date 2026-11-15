@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+execFileSync('./node_modules/.bin/esbuild', ['src/engine/copyFoodLog.ts','--bundle','--platform=node','--format=cjs','--outfile=/tmp/openphase-copy-test.cjs'], {stdio:'ignore'});
+const {copyLogToCurrentTime} = require('/tmp/openphase-copy-test.cjs');
+const original={id:'old',date:'2025-12-30',hour:19,foodId:'food',foodName:'Meal',grams:145.5,servingLabel:'1 portion',servingQty:1.5,calories:220,protein:20,carbs:18,fat:7,micros:{fiber:4,sodium:120}};
+const first=copyLogToCurrentTime(original, new Date(2026,0,2,0,2));
+const second=copyLogToCurrentTime(original, new Date(2026,0,2,0,2));
+assert.equal(first.date,'2026-01-02'); assert.equal(first.hour,0);
+assert.notEqual(first.id,original.id); assert.notEqual(first.id,second.id);
+for (const k of ['foodId','foodName','grams','servingLabel','servingQty','calories','protein','carbs','fat','micros']) assert.deepEqual(first[k],original[k]);
+assert.notEqual(first.micros,original.micros);
+assert.equal(original.date,'2025-12-30'); assert.equal(original.hour,19);
+assert.equal(copyLogToCurrentTime(original,new Date(2026,6,1,23,59)).hour,23);
+console.log('Past-food copy preserves portions and nutrients, assigns unique IDs and respects local midnight.');

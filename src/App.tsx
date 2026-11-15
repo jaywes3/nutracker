@@ -21,6 +21,7 @@ import {
 import { CORE_FOODS, emptyMicros, getDriTargets, scaleMicros, sumMicros } from './data/coreFoods';
 import { createFreshProfile, generateDemoDataset } from './engine/demoData';
 import { decodeRecipeFromTextOrUrl } from './engine/recipeSharing';
+import { copyLogToCurrentTime } from './engine/copyFoodLog';
 import {
   addDays,
   buildWeeklyCheckInProposal,
@@ -80,7 +81,13 @@ function loadInitialState(): PersistedState {
 }
 
 export const App: React.FC = () => {
-  const todayStr = useMemo(() => getTodayLocalStr(), []);
+  const [todayStr, setTodayStr] = useState(() => getTodayLocalStr());
+  useEffect(() => {
+    const updateToday = () => setTodayStr(getTodayLocalStr());
+    const interval = window.setInterval(updateToday, 60_000);
+    document.addEventListener('visibilitychange', updateToday);
+    return () => { window.clearInterval(interval); document.removeEventListener('visibilitychange', updateToday); };
+  }, []);
   const [state, setState] = useState<PersistedState>(() => loadInitialState());
   const [activeTab, setActiveTab] = useState<'dashboard' | 'diary' | 'strategy' | 'privacy'>(
     'dashboard'
@@ -316,6 +323,13 @@ export const App: React.FC = () => {
       date: selectedDate,
     }));
     handleAddLogs(cloned);
+  };
+
+  const handleCopyToToday = (entry: FoodLogEntry) => {
+    const copy = copyLogToCurrentTime(entry);
+    setTodayStr(copy.date);
+    handleAddLogs([copy]);
+    return { date: copy.date, hour: copy.hour };
   };
 
   const handleResizeLog = (id: string, newGrams: number) => {
@@ -973,7 +987,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
               </div>
             </div>
 
-            <FoodTimeline key={selectedDate} logs={selectedLogs} selectedDate={selectedDate} onCopyYesterday={handleCopyYesterday} onDelete={handleDeleteLog} onResize={handleResizeLog} />
+            <FoodTimeline key={selectedDate} logs={selectedLogs} selectedDate={selectedDate} today={todayStr} onCopyYesterday={handleCopyYesterday} onCopyToToday={handleCopyToToday} onViewToday={() => { const today = getTodayLocalStr(); setTodayStr(today); setSelectedDate(today); }} onDelete={handleDeleteLog} onResize={handleResizeLog} />
 
             {/* 7-Day Micronutrient Coverage Panel */}
             <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">

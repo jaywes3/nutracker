@@ -39,12 +39,16 @@ function displayNutrition(value: number) {
 interface Props {
   logs: FoodLogEntry[];
   selectedDate: string;
+  today: string;
   onCopyYesterday: () => void;
+  onCopyToToday: (entry: FoodLogEntry) => { date: string; hour: number };
+  onViewToday: () => void;
   onDelete: (id: string) => void;
   onResize: (id: string, newGrams: number) => void;
 }
 
-export const FoodTimeline: React.FC<Props> = ({logs, selectedDate, onCopyYesterday, onDelete, onResize}) => {
+export const FoodTimeline: React.FC<Props> = ({logs, selectedDate, today, onCopyYesterday, onCopyToToday, onViewToday, onDelete, onResize}) => {
+  const [copied, setCopied] = useState<{name: string; date: string; hour: number} | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<'grams' | 'servings'>('grams');
@@ -61,6 +65,7 @@ export const FoodTimeline: React.FC<Props> = ({logs, selectedDate, onCopyYesterd
         </div>
         <button type="button" onClick={onCopyYesterday} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer"><Copy className="w-3.5 h-3.5" />Copy Yesterday</button>
       </div>
+      {copied && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-200"><span>Copied {copied.name} to {copied.date} at {timeLabel(copied.hour)}.</span><button type="button" onClick={onViewToday} className="font-semibold underline cursor-pointer">View Today</button></div>}
       {logs.length === 0 ? <p className="text-xs text-slate-400 py-2">No foods logged for this day yet.</p> : (
         <div className="divide-y divide-slate-800">
           {logs.map(entry => {
@@ -78,6 +83,7 @@ export const FoodTimeline: React.FC<Props> = ({logs, selectedDate, onCopyYesterd
                 <span className="text-slate-400">{hasServing && entry.servingQty !== 1 ? `${displayNumber(entry.servingQty)} × ` : ''}{entry.servingLabel || 'Portion'}{canEdit ? ` (${displayNumber(entry.grams)} g)` : ''}</span>
                 <span className="text-slate-300"><strong className="text-slate-100">{displayNutrition(entry.calories)} kcal</strong> · <span className="text-sky-400">{displayNutrition(entry.protein)}g P</span> · <span className="text-amber-400">{displayNutrition(entry.fat)}g F</span> · <span className="text-pink-400">{displayNutrition(entry.carbs)}g C</span></span>
               </div>
+              {selectedDate < today && <div className="sm:ml-16"><button type="button" aria-label={`Copy ${entry.foodName} to today`} onClick={() => { const result = onCopyToToday(entry); setCopied({name: entry.foodName, ...result}); }} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 text-xs cursor-pointer"><Copy className="w-3.5 h-3.5" />Copy to Today</button></div>}
               {editingId === entry.id && <form className="ml-0 sm:ml-16 rounded-xl bg-slate-950 border border-slate-700 p-3 space-y-2" onSubmit={e => {
                 e.preventDefault();
                 const value = Number(amount);
