@@ -110,6 +110,8 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
     mime: string;
     dataUrl: string;
   } | null>(null);
+  const [photoPreparing, setPhotoPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   // Barcode state
   const [barcodeInput, setBarcodeInput] = useState('');
@@ -279,18 +281,36 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setPhotoPreview(null);
+    setPhotoError(null);
+    setAiReply(null);
+    setAiEstimated([]);
+    setPhotoPreparing(true);
+    const fail = (message: string) => { setPhotoPreparing(false); setPhotoError(message); };
     const reader = new FileReader();
+    reader.onerror = () => fail('Could not read that photo. Try another.');
     reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const comma = dataUrl.indexOf(',');
-      if (comma > 0) {
-        setPhotoPreview({
-          base64: dataUrl.slice(comma + 1),
-          mime: file.type || 'image/jpeg',
-          dataUrl,
-        });
-      }
+      const image = new Image();
+      image.onerror = () => fail('Could not open this image. Try a JPEG or PNG photo.');
+      image.onload = () => {
+        try {
+          const factor = Math.min(1, 2200 / Math.max(image.width, image.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.width * factor));
+          canvas.height = Math.max(1, Math.round(image.height * factor));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Image processing unavailable');
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          const comma = dataUrl.indexOf(',');
+          if (comma < 0) throw new Error('Invalid image');
+          setPhotoPreview({base64: dataUrl.slice(comma + 1), mime: 'image/jpeg', dataUrl});
+          setPhotoPreparing(false);
+        } catch { fail('Could not process this photo. Try another.'); }
+      };
+      image.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
   };
@@ -1144,21 +1164,22 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
 
                   {/* Optional Plate/Label Photo Upload + Cloud AI Button */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">
-                      <Camera className="w-3.5 h-3.5 text-sky-400" />
-                      {photoPreview ? 'Change Meal Photo' : 'Attach Plate / Label Photo'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">
+                        <Camera className="w-3.5 h-3.5 text-sky-400" />
+                        {photoPreview ? 'Retake Photo' : 'Take Plate / Label Photo'}
+                        <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} disabled={aiLoading || photoPreparing} className="hidden" />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">
+                        Choose Existing Photo
+                        <input type="file" accept="image/*" onChange={handlePhotoUpload} disabled={aiLoading || photoPreparing} className="hidden" />
+                      </label>
+                    </div>
 
                     <button
                       type="button"
                       onClick={aiProvider === 'arena' ? handleRunArena : handleRunGemini}
-                      disabled={aiLoading}
+                      disabled={aiLoading || photoPreparing}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-xs font-medium text-sky-200 cursor-pointer"
                     >
                       {aiLoading ? (
@@ -1170,6 +1191,8 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                     </button>
                   </div>
 
+                  {photoPreparing && <p role="status" className="text-xs text-slate-400">Preparing photo on this device…</p>}
+                  {photoError && <p role="alert" className="text-xs text-amber-300">{photoError}</p>}
                   {photoPreview && (
                     <div className="flex items-center gap-3 pt-1">
                       <img
@@ -1178,8 +1201,10 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                         className="w-16 h-16 object-cover rounded-lg border border-slate-700"
                       />
                       <button
-                        onClick={() => setPhotoPreview(null)}
-                        className="text-xs text-slate-400 hover:text-slate-200"
+                        type="button"
+                        disabled={aiLoading}
+                        onClick={() => { setPhotoPreview(null); setAiReply(null); setAiEstimated([]); }}
+                        className="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-50"
                       >
                         Remove photo
                       </button>
