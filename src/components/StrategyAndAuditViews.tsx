@@ -472,7 +472,7 @@ interface PrivacyAndDataProps {
     bodyFatPct?: number;
   }) => void;
   onReloadDemo: () => void;
-  onImportData: (weights: WeightEntry[], logs: FoodLogEntry[], mode: 'merge' | 'replace') => void;
+  onImportData: (weights: WeightEntry[], logs: FoodLogEntry[], mode: 'merge' | 'replace', meals?: import('../types').SavedMeal[]) => void;
   onExportBackupJson: () => void;
   onExportCsv: () => void;
 }
@@ -559,9 +559,11 @@ export const PrivacyAndDataPanel: React.FC<PrivacyAndDataProps> = ({
         const text = await file.text();
         const data = JSON.parse(text);
         if (Array.isArray(data.weights) || Array.isArray(data.logs)) {
-          onImportData(data.weights || [], data.logs || [], importMode);
+          if (data.savedMeals !== undefined && (!Array.isArray(data.savedMeals) || !data.savedMeals.every((m: any) => m && typeof m.id === 'string' && typeof m.name === 'string' && Array.isArray(m.items) && m.items.every((item: any) => item && typeof item.foodName === 'string' && ['grams', 'calories', 'protein', 'fat', 'carbs'].every(k => typeof item[k] === 'number' && Number.isFinite(item[k])))))) throw new Error('Saved meals in this backup are invalid; no data was imported.');
+          const meals = data.savedMeals;
+          onImportData(data.weights || [], data.logs || [], importMode, meals);
           setImportStatus(
-            `Restored ${(data.weights || []).length} weigh-ins & ${(data.logs || []).length} food logs from JSON backup.`
+            `Imported ${(data.weights || []).length} weigh-ins, ${(data.logs || []).length} food logs${meals ? ` & ${meals.length} saved meals` : ''} from JSON backup.`
           );
           return;
         }

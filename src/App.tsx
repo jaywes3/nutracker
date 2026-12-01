@@ -44,6 +44,7 @@ import type {
   FoodLogEntry,
   MacroTargets,
   NetworkAuditEvent,
+  SavedMeal,
   UserProfile,
   WeightEntry,
 } from './types';
@@ -59,6 +60,7 @@ interface PersistedState {
   favoriteIds: string[];
   partialDates: string[];
   checkIns: CheckInRecord[];
+  savedMeals?: SavedMeal[];
 }
 
 function loadInitialState(): PersistedState {
@@ -99,7 +101,7 @@ export const App: React.FC = () => {
     open: boolean;
     tab: 'search' | 'recipes' | 'ai' | 'barcode' | 'custom';
     hour: number;
-  }>({ open: false, tab: 'search', hour: new Date().getHours() || 12 });
+  }>({ open: false, tab: 'search', hour: new Date().getHours() });
   const [checkInOpen, setCheckInOpen] = useState(false);
 
   // Incoming 1-tap shared recipe via #recipe=OPR1:... URL hash
@@ -434,6 +436,7 @@ export const App: React.FC = () => {
       weights: [{ date: todayStr, weightKg: Math.round(startKg * 100) / 100 }],
       logs: [],
       customFoods: state.customFoods,
+      savedMeals: state.savedMeals || [],
       favoriteIds: state.favoriteIds,
       partialDates: [],
       checkIns: [],
@@ -446,6 +449,7 @@ export const App: React.FC = () => {
     const demo = generateDemoDataset(todayStr);
     setState({
       ...demo,
+      savedMeals: state.savedMeals || [],
       favoriteIds: CORE_FOODS.filter((f) => f.favorite).map((f) => f.id),
     });
     setSelectedDate(todayStr);
@@ -455,9 +459,11 @@ export const App: React.FC = () => {
   const handleImportData = (
     impWeights: WeightEntry[],
     impLogs: FoodLogEntry[],
-    mode: 'merge' | 'replace'
+    mode: 'merge' | 'replace',
+    importedMeals?: SavedMeal[]
   ) => {
     setState((prev) => {
+      const meals = importedMeals === undefined ? (prev.savedMeals || []) : mode === 'replace' ? importedMeals : Array.from(new Map([...(prev.savedMeals || []), ...importedMeals].map(m => [m.id, m])).values());
       if (mode === 'replace') {
         return {
           ...prev,
@@ -465,6 +471,7 @@ export const App: React.FC = () => {
           weights: impWeights.length > 0 ? impWeights : prev.weights,
           logs: impLogs.length > 0 ? impLogs : prev.logs,
           partialDates: [],
+          savedMeals: meals,
         };
       }
       const wMap = new Map(prev.weights.map((w) => [w.date, w]));
@@ -476,6 +483,7 @@ export const App: React.FC = () => {
           a.date.localeCompare(b.date)
         ),
         logs: [...prev.logs, ...impLogs],
+        savedMeals: meals,
       };
     });
   };
@@ -578,7 +586,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
               setLoggerModal({
                 open: true,
                 tab: 'search',
-                hour: new Date().getHours() || 12,
+                hour: new Date().getHours(),
               })
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs shadow-lg shadow-emerald-500/15 transition cursor-pointer"
@@ -648,7 +656,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
                     const entry: FoodLogEntry = {
                       id: `log-${Date.now()}`,
                       date: selectedDate,
-                      hour: new Date().getHours() || 12,
+                      hour: new Date().getHours(),
                       foodId: rec.id,
                       foodName: rec.name,
                       brand: rec.brand,
@@ -883,7 +891,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
                       setLoggerModal({
                         open: true,
                         tab: 'search',
-                        hour: new Date().getHours() || 12,
+                        hour: new Date().getHours(),
                       })
                     }
                     className="py-2 px-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1 font-medium cursor-pointer"
@@ -895,7 +903,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
                       setLoggerModal({
                         open: true,
                         tab: 'recipes',
-                        hour: new Date().getHours() || 12,
+                        hour: new Date().getHours(),
                       })
                     }
                     className="py-2 px-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1 font-medium cursor-pointer"
@@ -907,7 +915,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
                       setLoggerModal({
                         open: true,
                         tab: 'ai',
-                        hour: new Date().getHours() || 12,
+                        hour: new Date().getHours(),
                       })
                     }
                     className="py-2 px-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1 font-medium cursor-pointer"
@@ -919,7 +927,7 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
                       setLoggerModal({
                         open: true,
                         tab: 'barcode',
-                        hour: new Date().getHours() || 12,
+                        hour: new Date().getHours(),
                       })
                     }
                     className="py-2 px-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-1 font-medium cursor-pointer"
@@ -1214,6 +1222,9 @@ Today (${selectedDate}) Consumed: ${dayTotals.calories} / ${dayTargetInfo.target
           defaultHour={loggerModal.hour}
           catalog={catalog}
           allLogs={state.logs}
+          savedMeals={state.savedMeals || []}
+          onSaveMeal={(meal) => setState(prev => ({...prev, savedMeals: [...(prev.savedMeals || []).filter(m => m.id !== meal.id), meal]}))}
+          onDeleteMeal={(id) => setState(prev => ({...prev, savedMeals: (prev.savedMeals || []).filter(m => m.id !== id)}))}
           offlineOnlyMode={state.profile.offlineOnlyMode}
           geminiApiKey={geminiKey}
           onSaveGeminiKey={handleSaveGeminiKey}

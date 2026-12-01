@@ -108,6 +108,12 @@ export interface FoodLogEntry {
   micros: Micronutrients;
 }
 
+export interface SavedMeal {
+  id: string;
+  name: string;
+  items: FoodLogEntry[];
+}
+
 export interface WeightEntry {
   date: string; // YYYY-MM-DD
   weightKg: number;

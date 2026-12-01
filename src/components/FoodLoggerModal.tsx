@@ -29,7 +29,8 @@ import { RecipeBuilderTab } from './RecipeBuilderTab';
 import { analyzeWithArena, arenaRelayUrl } from '../engine/arena';
 import { readNutritionLabel } from '../engine/nutritionLabel';
 import { InlineBarcodeScanner } from './InlineBarcodeScanner';
-import type { FoodItem, FoodLogEntry } from '../types';
+import { MealTools } from './MealTools';
+import type { FoodItem, FoodLogEntry, SavedMeal } from '../types';
 
 interface FoodLoggerModalProps {
   initialTab?: 'search' | 'recipes' | 'ai' | 'barcode' | 'custom';
@@ -37,6 +38,9 @@ interface FoodLoggerModalProps {
   defaultHour: number;
   catalog: FoodItem[];
   allLogs: FoodLogEntry[];
+  savedMeals?: SavedMeal[];
+  onSaveMeal?: (meal: SavedMeal) => void;
+  onDeleteMeal?: (id: string) => void;
   offlineOnlyMode: boolean;
   geminiApiKey: string;
   onSaveGeminiKey: (key: string) => void;
@@ -55,6 +59,9 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
   defaultHour,
   catalog,
   allLogs,
+  savedMeals = [],
+  onSaveMeal = () => {},
+  onDeleteMeal = () => {},
   offlineOnlyMode,
   geminiApiKey,
   onSaveGeminiKey,
@@ -66,8 +73,13 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
   onRecordNetworkAudit,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'search' | 'recipes' | 'ai' | 'barcode' | 'custom'>(initialTab);
+  const [tab, setTab] = useState<'search' | 'recipes' | 'ai' | 'barcode' | 'custom' | 'plate' | 'meals' | 'history'>(initialTab);
   const [logHour, setLogHour] = useState<number>(defaultHour);
+  const [plate, setPlate] = useState<FoodLogEntry[]>([]);
+  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [plateNotice, setPlateNotice] = useState('');
+  const closeLogger = () => { if (!plate.length || window.confirm('Discard the foods on your plate and close?')) onClose(); };
+  const finishSingleLog = () => { if (plate.length) { setSelectedFood(null); setPlateNotice('Food logged. Your plate is still here.'); } else onClose(); };
 
   // Search state
   const [query, setQuery] = useState('');
@@ -195,7 +207,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
     setServingQty('1');
   };
 
-  const handleConfirmSelectedFood = () => {
+  const handleConfirmSelectedFood = (addToPlate = false) => {
     if (!selectedFood) return;
     const srv = selectedFood.servings[servingIdx] || { label: '100 g', grams: 100 };
     const qty = Math.max(0.05, parseFloat(servingQty) || 1);
@@ -224,8 +236,14 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
       onSaveCustomFood({ ...selectedFood });
     }
 
-    onLogEntries([entry]);
-    onClose();
+    if (addToPlate) {
+      setPlate(prev => [...prev, entry]);
+      setSelectedFood(null);
+      setPlateNotice(`${entry.foodName} added to your plate.`);
+    } else {
+      onLogEntries([entry]);
+      finishSingleLog();
+    }
   };
 
   const runOnlineCatalogSearch = async (qOverride?: string) => {
@@ -575,7 +593,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
         micros,
       },
     ]);
-    onClose();
+    finishSingleLog();
   };
 
   return (
@@ -590,9 +608,8 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
               onChange={(e) => setLogHour(Number(e.target.value))}
               className="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 text-xs text-slate-200"
             >
-              {Array.from({ length: 18 }, (_, i) => i + 6).map((h) => {
-                const label =
-                  h === 12 ? '12:00 PM' : h > 12 ? `${h - 12}:00 PM` : `${h}:00 AM`;
+              {Array.from({ length: 24 }, (_, i) => i).map((h) => {
+                const label = `${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
                 return (
                   <option key={h} value={h}>
                     {selectedDate} · {label}
@@ -602,7 +619,8 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
             </select>
           </div>
           <button
-            onClick={onClose}
+            onClick={closeLogger}
+            aria-label="Close food logger"
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -639,6 +657,11 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
             );
           })}
         </div>
+
+        <div className="flex gap-2 px-3 py-2 bg-slate-950/60 border-b border-slate-800 overflow-x-auto">
+          {([{id:'plate', label:`My Plate (${plate.length})`},{id:'meals',label:'Saved Meals'},{id:'history',label:'Food History'}] as const).map(item => <button type="button" key={item.id} onClick={() => {setSelectedFood(null);setTab(item.id);setPlateNotice('');}} className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ${tab === item.id ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{item.label}</button>)}
+        </div>
+        {plateNotice && <div role="status" className="px-4 py-1.5 text-xs text-emerald-300">{plateNotice}</div>}
 
         {/* Selected Food Portion Sheet */}
         {selectedFood ? (
@@ -797,8 +820,9 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                     </div>
                   </div>
 
+                  <button type="button" onClick={() => handleConfirmSelectedFood(true)} className="w-full py-3 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm cursor-pointer">Add to Plate &amp; Continue</button>
                   <button
-                    onClick={handleConfirmSelectedFood}
+                    onClick={() => handleConfirmSelectedFood(false)}
                     className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Check className="w-4 h-4" />
@@ -811,6 +835,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
         ) : (
           /* Tab Contents */
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {(tab === 'plate' || tab === 'meals' || tab === 'history') && <MealTools mode={tab} plate={plate} setPlate={setPlate} savedMeals={savedMeals} allLogs={allLogs} selectedDate={selectedDate} hour={logHour} onSaveMeal={onSaveMeal} onDeleteMeal={onDeleteMeal} onLogEntries={onLogEntries} onClose={onClose} onOpenSearch={() => setTab('search')} onOpenPlate={() => setTab('plate')} editingMealId={editingMealId} setEditingMealId={setEditingMealId} />}
             {tab === 'search' && (
               <>
                 <div className="flex gap-2">
@@ -1050,7 +1075,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                 onSelectRecipeToLog={(rec) => selectFoodForPortion(rec)}
                 onLogEntries={onLogEntries}
                 onRecordNetworkAudit={onRecordNetworkAudit}
-                onCloseModal={onClose}
+                onCloseModal={finishSingleLog}
               />
             )}
 
@@ -1252,7 +1277,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                         onLogEntries(
                           draftItemsToLogEntries(offlineDraftItems, selectedDate, logHour)
                         );
-                        onClose();
+                        finishSingleLog();
                       }}
                       className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
@@ -1308,7 +1333,7 @@ export const FoodLoggerModal: React.FC<FoodLoggerModalProps> = ({
                               };
                             });
                             onLogEntries(entries);
-                            onClose();
+                            finishSingleLog();
                           }}
                           className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs cursor-pointer"
                         >

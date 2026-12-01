@@ -44,6 +44,22 @@ The **Trends** tab contains EWMA weight, Adaptive TDEE and both trend charts. Th
 
 ---
 
+## Multi-add, saved meals and food history
+
+In **Log Food**, select a food using Search, Barcode or Recipes and choose its portion. Tap **Add to Plate & Continue** to add more; **My Plate** shows the items and allows you to edit their amounts in grams or remove them. Tap **Log All Foods** to create separate diary entries for the selected date and hour. The plate is temporary until logged or saved, and closing the logger asks before discarding it.
+
+To make a reusable combination, enter a name on My Plate and tap **Save New Meal**. Saving does not log it. Under **Saved Meals**, load it back to the plate, change portions, then log it; use **Update** to save changes to the existing meal or **Save New Meal** to create a variation. Saved meals are stored locally on each phone. OpenPhase JSON exports include them, and JSON imports restore or merge them based on the selected import mode. CSV does not include saved meals. The current JSON importer restores weights, food logs and saved meals, not all other settings or custom foods.
+
+Tap **Food History** in the logger to search past log entries by name or brand, then **Copy to Today** to copy the original portion and nutrients to the current local hour. Each tap creates a separate copy; the original stays unchanged.
+
+---
+
+## Describe: camera and photo attachment
+
+In **Log Food → Describe**, choose **Take Plate / Label Photo** to request the phone's rear camera, or **Choose Existing Photo** for the gallery. The exact camera/picker screen depends on the phone and browser. Preview the photo before tapping **Ask Arena** or **Ask Cloud Gemini**; it is sent to the selected provider only when you ask. The chosen model must support image input, and network use may incur charges. Photos are prepared on-device before upload.
+
+---
+
 ## Custom food barcode and label photo
 
 In **Log Food → Custom → Save Reusable Custom Food**, tap **Scan** beside the barcode to capture its digits without a database lookup. Camera use needs permission and a secure HTTPS page. The number remains editable.
